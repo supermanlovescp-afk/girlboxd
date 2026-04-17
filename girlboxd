@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Girlboxd</title>
+
+<style>
+body{margin:0;background:#0f172a;color:white;font-family:Arial;}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;padding-bottom:80px;}
+.card{aspect-ratio:2/3;border-radius:12px;overflow:hidden;}
+.card img{width:100%;height:100%;object-fit:cover;}
+.rating{text-align:center;font-size:12px;color:#f472b6;}
+
+.detail{display:none;padding:15px;}
+.banner{aspect-ratio:2/3;border-radius:12px;overflow:hidden;}
+.banner img{width:100%;height:100%;object-fit:cover;}
+.avg{font-size:22px;margin-top:10px;}
+
+.bar{display:flex;align-items:center;margin:4px 0;}
+.bar div{height:6px;background:#64748b;margin-left:5px;}
+
+.popup{display:none;position:fixed;top:0;left:0;width:100%;height:100%;
+background:rgba(0,0,0,0.7);justify-content:center;align-items:center;}
+.popup-box{background:#020617;padding:20px;border-radius:12px;text-align:center;}
+
+.star{font-size:28px;color:gray;cursor:pointer;}
+.star.active{color:#f472b6;}
+
+.nav{position:fixed;bottom:0;width:100%;display:flex;justify-content:space-around;padding:10px;background:#020617;}
+
+.upload,.profile{display:none;padding:20px;text-align:center;}
+.pfp{width:80px;height:80px;border-radius:50%;object-fit:cover;}
+</style>
+</head>
+
+<body>
+
+<div id="home"><div class="grid" id="grid"></div></div>
+
+<div id="detail" class="detail">
+<button onclick="show('home')">⬅</button>
+<div class="banner"><img id="detailImg"></div>
+<div class="avg" id="avg"></div>
+<div id="histogram"></div>
+
+<button onclick="openPopup()" style="margin-top:15px;background:#f472b6;color:white;border:none;padding:10px;border-radius:8px;">
+Rate this girl ⭐
+</button>
+</div>
+
+<div id="popup" class="popup">
+<div class="popup-box">
+<h3>Rate</h3>
+<div id="stars"></div>
+<br>
+<button onclick="saveRating()">Save</button>
+</div>
+</div>
+
+<div id="upload" class="upload">
+<input type="file" id="file"><br>
+<input placeholder="Name" id="title"><br>
+<button onclick="addPost()">Post</button>
+</div>
+
+<div id="profile" class="profile">
+<img id="pfpPreview" class="pfp"><br><br>
+<input type="file" id="pfp"><br>
+<input placeholder="Username" id="username"><br>
+<button onclick="saveProfile()">Save Profile</button>
+</div>
+
+<div class="nav">
+<div onclick="show('home')">🏠</div>
+<div onclick="show('upload')">➕</div>
+<div onclick="show('profile')">👤</div>
+</div>
+
+<script>
+let posts=[];
+let currentPost=null;
+let currentRating=0;
+let user=null;
+
+function show(p){
+["home","detail","upload","profile"].forEach(x=>document.getElementById(x).style.display="none");
+document.getElementById(p).style.display="block";
+}
+
+/* USER */
+function loadUser(){
+let u=localStorage.getItem("user");
+if(u){
+user=JSON.parse(u);
+document.getElementById("pfpPreview").src=user.pfp;
+document.getElementById("username").value=user.name;
+}
+}
+loadUser();
+
+async function saveProfile(){
+let file=document.getElementById("pfp").files[0];
+let name=document.getElementById("username").value;
+
+if(!name) return alert("Enter name");
+
+let url=user?.pfp;
+
+if(file){
+let form=new FormData();
+form.append("file",file);
+form.append("upload_preset","girlboxd");
+
+let res=await fetch("https://api.cloudinary.com/v1_1/dnpzkxd7a/image/upload",{method:"POST",body:form});
+let data=await res.json();
+url=data.secure_url;
+}
+
+user={name, pfp:url};
+localStorage.setItem("user",JSON.stringify(user));
+alert("Profile saved");
+}
+
+/* STARS */
+const starsDiv=document.getElementById("stars");
+for(let i=1;i<=5;i++){
+let s=document.createElement("span");
+s.innerHTML="★";
+s.className="star";
+s.onclick=(e)=>{
+let rect=e.target.getBoundingClientRect();
+let x=e.clientX-rect.left;
+currentRating = x < rect.width/2 ? i-0.5 : i;
+updateStars();
+};
+starsDiv.appendChild(s);
+}
+
+function updateStars(){
+document.querySelectorAll(".star").forEach((s,i)=>{
+let val=i+1;
+s.classList.remove("active");
+if(currentRating>=val) s.classList.add("active");
+});
+}
+
+function openPopup(){document.getElementById("popup").style.display="flex";}
+
+function openDetail(p){
+currentPost=p;
+document.getElementById("detailImg").src=p.image;
+document.getElementById("avg").innerText="⭐ "+(p.avg||0);
+
+let hist="";
+for(let i=5;i>=1;i--){
+let c=p.ratings.filter(r=>Math.floor(r.value)==i).length;
+hist+=`<div class="bar">${i}★ <div style="width:${c*20}px"></div></div>`;
+}
+document.getElementById("histogram").innerHTML=hist;
+
+show("detail");
+}
+</script>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
+
+const supabase = createClient(
+"https://unzcgldresuziknllmok.supabase.co",
+"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+);
+
+/* LOAD */
+async function loadPosts(){
+let { data } = await supabase.from("posts").select("*").order("created_at",{ascending:false});
+posts=data||[];
+render();
+}
+loadPosts();
+
+/* RENDER */
+function render(){
+let grid=document.getElementById("grid");
+grid.innerHTML="";
+posts.forEach(p=>{
+let div=document.createElement("div");
+div.innerHTML=`<div class="card"><img src="${p.image}"></div>
+<div class="rating">⭐ ${p.avg||0}</div>`;
+div.onclick=()=>openDetail(p);
+grid.appendChild(div);
+});
+}
+
+/* UPLOAD */
+window.addPost=async function(){
+let file=document.getElementById("file").files[0];
+
+let form=new FormData();
+form.append("file",file);
+form.append("upload_preset","girlboxd");
+
+let res=await fetch("https://api.cloudinary.com/v1_1/dnpzkxd7a/image/upload",{method:"POST",body:form});
+let data=await res.json();
+
+await supabase.from("posts").insert([{image:data.secure_url,ratings:[],avg:0}]);
+loadPosts();
+show("home");
+};
+
+/* SAVE RATING */
+window.saveRating=async function(){
+if(!user) return alert("Set profile first");
+if(currentRating===0) return alert("Select rating");
+
+let existing=currentPost.ratings.find(r=>r.user===user.name);
+
+if(existing){existing.value=currentRating;}
+else{currentPost.ratings.push({user:user.name,value:currentRating});}
+
+let avg=(currentPost.ratings.reduce((a,b)=>a+b.value,0)/currentPost.ratings.length).toFixed(1);
+
+await supabase.from("posts").update({
+ratings:currentPost.ratings,
+avg
+}).eq("id",currentPost.id);
+
+document.getElementById("popup").style.display="none";
+loadPosts();
+};
+</script>
+
+</body>
+</html>
